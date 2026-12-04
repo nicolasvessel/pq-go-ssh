@@ -456,6 +456,19 @@ func init() {
 	kexAlgoMap[keyExchangeCurve25519LibSSH] = &curve25519sha256{}
 	kexAlgoMap[InsecureKeyExchangeDHGEXSHA1] = &dhGEXSHA{hashFunc: crypto.SHA1}
 	kexAlgoMap[KeyExchangeDHGEXSHA256] = &dhGEXSHA{hashFunc: crypto.SHA256}
+
+	kexAlgoMap[KeyExchangeMLKEM512HQC1] = &pqHybridKex{
+		kems:     []string{"ML-KEM-512", "HQC-1"},
+		hashFunc: crypto.SHA256,
+	}
+	kexAlgoMap[KeyExchangeMLKEM768HQC3] = &pqHybridKex{
+		kems:     []string{"ML-KEM-768", "HQC-3"},
+		hashFunc: crypto.SHA384,
+	}
+	kexAlgoMap[KeyExchangeMLKEM1024HQC5] = &pqHybridKex{
+		kems:     []string{"ML-KEM-1024", "HQC-5"},
+		hashFunc: crypto.SHA512,
+	}
 }
 
 // curve25519sha256 implements the curve25519-sha256 (formerly known as

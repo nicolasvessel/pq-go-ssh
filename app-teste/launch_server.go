@@ -23,6 +23,7 @@ const (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:2222", "endereço TCP para escutar")
+	kexAlgo := flag.String("kex", "", "algoritmo KEX específico para forçar na negociação (vazio = lista padrão)")
 	flag.Parse()
 
 	debug := os.Getenv("SSH_DEBUG") 
@@ -34,12 +35,20 @@ func main() {
 	}
 	log.Printf("[server] host key: tipo=%s fingerprint=%s", hostSigner.PublicKey().Type(), fingerprint)
 
+	keyExchanges := []string{
+		ssh.KeyExchangeMLKEM768HQC3,
+		ssh.KeyExchangeMLKEM1024HQC5,
+		ssh.KeyExchangeMLKEM512HQC1,
+		ssh.KeyExchangeMLKEM768X25519,
+		ssh.KeyExchangeCurve25519,
+	}
+	if *kexAlgo != "" {
+		keyExchanges = []string{*kexAlgo}
+	}
+
 	config := &ssh.ServerConfig{
 		Config: ssh.Config{
-			KeyExchanges: []string{
-				ssh.KeyExchangeMLKEM768X25519,
-				ssh.KeyExchangeCurve25519,
-			},
+			KeyExchanges: keyExchanges,
 			Ciphers: []string{
 				ssh.CipherChaCha20Poly1305,
 				ssh.CipherAES256GCM,

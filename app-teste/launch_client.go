@@ -23,9 +23,21 @@ const (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:2222", "endereço do servidor SSH")
 	cmd := flag.String("cmd", "echo 'olá SSH'; uname -a", "Mensagem / Comando remoto a executar no servidor SSH")
+	kexAlgo := flag.String("kex", "", "algoritmo KEX específico para forçar na negociação (vazio = lista padrão)")
 	flag.Parse()
 
 	debug := os.Getenv("SSH_DEBUG")
+
+	keyExchanges := []string{
+		ssh.KeyExchangeMLKEM768HQC3,
+		ssh.KeyExchangeMLKEM1024HQC5,
+		ssh.KeyExchangeMLKEM512HQC1,
+		ssh.KeyExchangeMLKEM768X25519,
+		ssh.KeyExchangeCurve25519,
+	}
+	if *kexAlgo != "" {
+		keyExchanges = []string{*kexAlgo}
+	}
 
 	config := &ssh.ClientConfig{
 		User: demoUser,
@@ -33,10 +45,7 @@ func main() {
 			ssh.Password(demoPassword),
 		},
 		Config: ssh.Config{
-			KeyExchanges: []string{
-				ssh.KeyExchangeMLKEM768X25519,
-				ssh.KeyExchangeCurve25519,
-			},
+			KeyExchanges: keyExchanges,
 			Ciphers: []string{
 				ssh.CipherChaCha20Poly1305,
 				ssh.CipherAES256GCM,

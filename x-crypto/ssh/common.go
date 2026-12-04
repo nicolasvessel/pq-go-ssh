@@ -61,6 +61,11 @@ const (
 	// KeyExchangeMLKEM768X25519 is supported from Go 1.24.
 	KeyExchangeMLKEM768X25519 = "mlkem768x25519-sha256"
 
+	// Post-quantum hybrid key exchanges combining ML-KEM and HQC via liboqs.
+	KeyExchangeMLKEM512HQC1  = "mlkem512hqc1-sha256"
+	KeyExchangeMLKEM768HQC3  = "mlkem768hqc3-sha384"
+	KeyExchangeMLKEM1024HQC5 = "mlkem1024hqc5-sha512"
+
 	// An alias for KeyExchangeCurve25519SHA256. This kex ID will be added if
 	// KeyExchangeCurve25519SHA256 is requested for backward compatibility with
 	// OpenSSH versions up to 7.2.
@@ -85,6 +90,9 @@ var (
 	// package in preference order, excluding those with security issues.
 	supportedKexAlgos = []string{
 		KeyExchangeMLKEM768X25519,
+		KeyExchangeMLKEM512HQC1,
+		KeyExchangeMLKEM768HQC3,
+		KeyExchangeMLKEM1024HQC5,
 		KeyExchangeCurve25519,
 		KeyExchangeECDHP256,
 		KeyExchangeECDHP384,
