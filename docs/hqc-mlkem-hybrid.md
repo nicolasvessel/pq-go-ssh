@@ -2,14 +2,14 @@
 
 ## 1. Fundamentação Teórica e Padronização
 
-A diversidade criptográfica adotada parte da discussão de trabalhos futuros em [Schwabe, Stebila & Wiggers (2021/2024, ePrint 2021/779)](https://eprint.iacr.org/2021/779) (KEMTLS-PDK). Enquanto aquele trabalho combina um KEM efêmero com um KEM de longo prazo para autenticação, esta implementação aplica diversidade diretamente na troca de chaves **efêmera** do SSH-2: combinando **ML-KEM** (reticulados — FIPS 203) com **HQC** (códigos corretores — selecionado pelo NIST em março de 2025 para o futuro FIPS 207, [NIST IR 8545](https://csrc.nist.gov/pubs/ir/8545/final)), a sessão mantém confidencialidade e *forward secrecy* enquanto ao menos um dos problemas matemáticos resistir.
+A diversidade criptográfica adotada inspira-se na discussão de trabalhos futuros em [Schwabe, Stebila & Wiggers (2021/2024, ePrint 2021/779)](https://eprint.iacr.org/2021/779) (KEMTLS-PDK), que observa que usar KEMs com hipóteses criptográficas distintas preserva a confidencialidade caso uma delas seja quebrada. Enquanto aquele trabalho combina um KEM efêmero com um KEM estático do servidor para autenticação, esta implementação aplica a ideia diretamente na troca de chaves **efêmera** do SSH-2: combinando **ML-KEM** (reticulados — FIPS 203) com **HQC** (códigos corretores de erros — selecionado pelo NIST em março de 2025 para o futuro FIPS 207, [NIST IR 8545](https://csrc.nist.gov/pubs/ir/8545/final)), a sessão mantém confidencialidade e *forward secrecy* contra atacantes quânticos enquanto ao menos um dos problemas matemáticos resistir.
 
-Referências normativas consideradas (dezembro de 2026):
+Referências consideradas (dezembro de 2026):
 
-* **Baseline PQ/T no SSH-2:** [RFC 10042](https://www.rfc-editor.org/info/rfc10042/) (agosto/2026), que padroniza `mlkem768x25519-sha256`, combinando os segredos via hash e serializando `K` como SSH `string`.
-* **Híbridos `HQC + ML-KEM` no IETF:** [draft-preussmattsson-tls-hqckem-03](https://datatracker.ietf.org/doc/draft-preussmattsson-tls-hqckem/) (outubro/2026), que define pares para os níveis 3 e 5 com base no FIPS 203 e na [especificação HQC](https://pqc-hqc.org/doc/hqc_specifications_2026_10_12.pdf). O nível 1 (`mlkem512hqc1-sha256`) foi adicionado como extensão experimental deste projeto para cobrir as três categorias NIST.
+* **Baseline PQ/T no SSH-2:** [RFC 10042](https://www.rfc-editor.org/info/rfc10042/) (Informational, agosto/2026), que especifica `mlkem768x25519-sha256` e outros métodos híbridos PQ/T para SSH, calculando `K = HASH(K_PQ || K_CL)` sobre arrays de bytes de tamanho fixo e serializando `K` como SSH `string` no hash de troca.
+* **Híbridos `HQC + ML-KEM` no IETF:** [draft-preussmattsson-tls-hqckem-03](https://datatracker.ietf.org/doc/draft-preussmattsson-tls-hqckem/) (*work in progress*, outubro/2026), escrito para TLS 1.3 e usado aqui como referência de desenho. Define híbridos PQ/PQ para os níveis 3 e 5 com base no FIPS 203 e na [especificação HQC](https://pqc-hqc.org/doc/hqc_specifications_2026_10_12.pdf). O nível 1 (`mlkem512hqc1-sha256`) foi adicionado como extensão experimental deste projeto para cobrir as três categorias NIST.
 
----
+> **Nota:** Os parâmetros HQC seguem a [especificação HQC de 12/10/2026](https://pqc-hqc.org/doc/hqc_specifications_2026_10_12.pdf) e podem mudar quando o FIPS 207 for publicado.
 
 ## 2. Decisões de Arquitetura e Stack
 
