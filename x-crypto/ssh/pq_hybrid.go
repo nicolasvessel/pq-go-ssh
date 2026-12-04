@@ -27,12 +27,13 @@ type pqHybridKex struct {
 // combinePQHybridSecrets hashes the ordered per-KEM shared secrets into a
 // single combined secret: Hash(ss_1 || ss_2 || ... || ss_n).
 //
-// Extensibility note (Issue #5 - Long-lived session rekeying):
+// Extensibility note (Issue #5 - Long-lived session rekeying / session resumption):
 // Individual KEM shared secrets are intentionally collected in sharedSecrets
-// before hashing. If future work (Issue #5) adopts multi-KEX profiles that
-// retain additional shared secrets for subsequent symmetric key derivation
-// without running a new KEX, this is the extension point to expose them via
-// kexResult without changing the wire protocol.
+// before hashing. If future work (Issue #5) adopts multi-KEX profiles or
+// derived key material for long-lived session rekeying or session resumption /
+// PSK without requiring a full new KEX, this serves as the neutral extension
+// point to retain or expose per-KEM secrets via kexResult without changing the
+// wire protocol.
 func combinePQHybridSecrets(hashFunc crypto.Hash, sharedSecrets [][]byte) []byte {
 	h := hashFunc.New()
 	for _, ss := range sharedSecrets {

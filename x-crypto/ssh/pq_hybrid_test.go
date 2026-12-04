@@ -5,8 +5,11 @@
 package ssh
 
 import (
+	"bytes"
+	"crypto/mlkem"
 	"crypto/rand"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/open-quantum-safe/liboqs-go/oqs"
@@ -239,4 +242,255 @@ func TestPQHybridKexHandshake(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPQHybridMLKEMInvalidEncapsulationKey(t *testing.T) {
+	algos := []string{
+		KeyExchangeMLKEM512HQC1,
+		KeyExchangeMLKEM768HQC3,
+		KeyExchangeMLKEM1024HQC5,
+	}
+
+	for _, algo := range algos {
+		t.Run(algo, func(t *testing.T) {
+			kex, ok := kexAlgoMap[algo].(*pqHybridKex)
+			if !ok || len(kex.kems) != 2 {
+				t.Fatalf("kexAlgoMap[%q] is not a 2-KEM *pqHybridKex", algo)
+			}
+
+			mlkemAlg := kex.kems[0]
+			hqcAlg := kex.kems[1]
+
+			var mlkemKEM oqs.KeyEncapsulation
+			if err := mlkemKEM.Init(mlkemAlg, nil); err != nil {
+				t.Fatalf("mlkemKEM.Init(%q) failed: %v", mlkemAlg, err)
+			}
+			defer mlkemKEM.Clean()
+			mlkemPKLen := mlkemKEM.Details().LengthPublicKey
+
+			var hqcKEM oqs.KeyEncapsulation
+			if err := hqcKEM.Init(hqcAlg, nil); err != nil {
+				t.Fatalf("hqcKEM.Init(%q) failed: %v", hqcAlg, err)
+			}
+			defer hqcKEM.Clean()
+			hqcPubKey, err := hqcKEM.GenerateKeyPair()
+			if err != nil {
+				t.Fatalf("hqcKEM.GenerateKeyPair(%q) failed: %v", hqcAlg, err)
+			}
+			if len(hqcPubKey) != hqcKEM.Details().LengthPublicKey {
+				t.Fatalf("%s public key length = %d, want %d", hqcAlg, len(hqcPubKey), hqcKEM.Details().LengthPublicKey)
+			}
+
+			// Fill the ML-KEM public key portion with 0xFF so all 12-bit decoded
+			// coefficients equal 4095 (>= q = 3329), violating FIPS 203 §7.2,
+			// while keeping the exact expected hybrid payload length.
+			clientPubKey := make([]byte, 0, mlkemPKLen+len(hqcPubKey))
+			clientPubKey = append(clientPubKey, bytes.Repeat([]byte{0xFF}, mlkemPKLen)...)
+			clientPubKey = append(clientPubKey, hqcPubKey...)
+
+			a, b := memPipe()
+			defer a.Close()
+			defer b.Close()
+
+			errCh := make(chan error, 1)
+			go func() {
+				var magics handshakeMagics
+				_, err := kex.Server(b, rand.Reader, &magics, testSigners["ecdsa"].(AlgorithmSigner), testSigners["ecdsa"].PublicKey().Type())
+				errCh <- err
+			}()
+
+			if err := a.writePacket(Marshal(&kexECDHInitMsg{ClientPubKey: clientPubKey})); err != nil {
+				t.Fatalf("writePacket failed: %v", err)
+			}
+
+			err = <-errCh
+			if err == nil {
+				t.Fatalf("expected Server() to reject malformed %s encapsulation key, got nil", mlkemAlg)
+			}
+			if strings.Contains(err.Error(), "wrong length") || !strings.Contains(err.Error(), mlkemAlg) {
+				t.Fatalf("expected encapsulation validation error for %s, got: %v", mlkemAlg, err)
+			}
+		})
+	}
+}
+
+func BenchmarkLiboqsPrimitives(b *testing.B) {
+	liboqsAlgs := []string{
+		"ML-KEM-512",
+		"ML-KEM-768",
+		"ML-KEM-1024",
+		"HQC-1",
+		"HQC-3",
+		"HQC-5",
+	}
+
+	for _, alg := range liboqsAlgs {
+		b.Run("liboqs/"+alg, func(b *testing.B) {
+			b.Run("KeyGen", func(b *testing.B) {
+				var kem oqs.KeyEncapsulation
+				if err := kem.Init(alg, nil); err != nil {
+					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
+				}
+				defer kem.Clean()
+
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					pubKey, err := kem.GenerateKeyPair()
+					if err != nil {
+						b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+					}
+					_ = pubKey
+				}
+			})
+
+			b.Run("Encap", func(b *testing.B) {
+				var kem oqs.KeyEncapsulation
+				if err := kem.Init(alg, nil); err != nil {
+					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
+				}
+				defer kem.Clean()
+
+				pubKey, err := kem.GenerateKeyPair()
+				if err != nil {
+					b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+				}
+
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					ct, ss, err := kem.EncapSecret(pubKey)
+					if err != nil {
+						b.Fatalf("EncapSecret(%q) failed: %v", alg, err)
+					}
+					_, _ = ct, ss
+				}
+			})
+
+			b.Run("Decap", func(b *testing.B) {
+				var kem oqs.KeyEncapsulation
+				if err := kem.Init(alg, nil); err != nil {
+					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
+				}
+				defer kem.Clean()
+
+				pubKey, err := kem.GenerateKeyPair()
+				if err != nil {
+					b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+				}
+				ct, _, err := kem.EncapSecret(pubKey)
+				if err != nil {
+					b.Fatalf("EncapSecret(%q) failed: %v", alg, err)
+				}
+
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					ss, err := kem.DecapSecret(ct)
+					if err != nil {
+						b.Fatalf("DecapSecret(%q) failed: %v", alg, err)
+					}
+					_ = ss
+				}
+			})
+		})
+	}
+
+	b.Run("stdlib/ML-KEM-768", func(b *testing.B) {
+		b.Run("KeyGen", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				dk, err := mlkem.GenerateKey768()
+				if err != nil {
+					b.Fatalf("mlkem.GenerateKey768() failed: %v", err)
+				}
+				_ = dk
+			}
+		})
+
+		b.Run("Encap", func(b *testing.B) {
+			dk, err := mlkem.GenerateKey768()
+			if err != nil {
+				b.Fatalf("mlkem.GenerateKey768() failed: %v", err)
+			}
+			ek := dk.EncapsulationKey()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, ct := ek.Encapsulate()
+				if len(ss) == 0 || len(ct) == 0 {
+					b.Fatal("ek.Encapsulate() returned empty output")
+				}
+			}
+		})
+
+		b.Run("Decap", func(b *testing.B) {
+			dk, err := mlkem.GenerateKey768()
+			if err != nil {
+				b.Fatalf("mlkem.GenerateKey768() failed: %v", err)
+			}
+			_, ct := dk.EncapsulationKey().Encapsulate()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, err := dk.Decapsulate(ct)
+				if err != nil {
+					b.Fatalf("dk.Decapsulate() failed: %v", err)
+				}
+				_ = ss
+			}
+		})
+	})
+
+	b.Run("stdlib/ML-KEM-1024", func(b *testing.B) {
+		b.Run("KeyGen", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				dk, err := mlkem.GenerateKey1024()
+				if err != nil {
+					b.Fatalf("mlkem.GenerateKey1024() failed: %v", err)
+				}
+				_ = dk
+			}
+		})
+
+		b.Run("Encap", func(b *testing.B) {
+			dk, err := mlkem.GenerateKey1024()
+			if err != nil {
+				b.Fatalf("mlkem.GenerateKey1024() failed: %v", err)
+			}
+			ek := dk.EncapsulationKey()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, ct := ek.Encapsulate()
+				if len(ss) == 0 || len(ct) == 0 {
+					b.Fatal("ek.Encapsulate() returned empty output")
+				}
+			}
+		})
+
+		b.Run("Decap", func(b *testing.B) {
+			dk, err := mlkem.GenerateKey1024()
+			if err != nil {
+				b.Fatalf("mlkem.GenerateKey1024() failed: %v", err)
+			}
+			_, ct := dk.EncapsulationKey().Encapsulate()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, err := dk.Decapsulate(ct)
+				if err != nil {
+					b.Fatalf("dk.Decapsulate() failed: %v", err)
+				}
+				_ = ss
+			}
+		})
+	})
 }

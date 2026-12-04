@@ -5,7 +5,7 @@ FROM ubuntu:latest
 # Caso este setup seja movido para outro script ou pipeline no futuro, garanta:
 #   1. Toolchain C/CMake: build-essential, cmake, ninja-build, pkg-config, libssl-dev
 #   2. Go 1.26.0 instalado em /usr/local/go e presente no PATH
-#   3. liboqs tag 0.16.0 compilada como shared library:
+#   3. liboqs tag 0.16.0 compilada como shared library em modo Release (-O3):
 #      cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \
 #            -DBUILD_SHARED_LIBS=ON -DOQS_BUILD_ONLY_LIB=ON \
 #            -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_INSTALL_LIBDIR=lib
@@ -16,6 +16,7 @@ FROM ubuntu:latest
 #      CGO_ENABLED=1
 #      PKG_CONFIG_PATH=/usr/local/lib/pkgconfig
 #      LD_LIBRARY_PATH=/usr/local/lib
+#   6. Ferramenta benchstat instalada em /root/go/bin e presente no PATH
 # ==============================================================================
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -43,7 +44,7 @@ RUN ARCH=$(dpkg --print-architecture) && \
     tar -C /usr/local -xzf /tmp/go1.26.0.tar.gz && \
     rm -f /tmp/go1.26.0.tar.gz
 
-# Compilação e instalação da liboqs v0.16.0 (shared library)
+# Compilação e instalação da liboqs v0.16.0 (shared library em modo Release, -O3)
 RUN git clone --depth 1 --branch 0.16.0 https://github.com/open-quantum-safe/liboqs.git /tmp/liboqs && \
     cmake -S /tmp/liboqs -B /tmp/liboqs/build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
@@ -71,12 +72,16 @@ RUN mkdir -p /usr/local/lib/pkgconfig && \
         'Cflags: -I${includedir}' \
         > /usr/local/lib/pkgconfig/liboqs-go.pc
 
-ENV PATH="/usr/local/go/bin:${PATH}" \
+ENV GOPATH="/root/go" \
+    PATH="/usr/local/go/bin:/root/go/bin:${PATH}" \
     CGO_ENABLED=1 \
     PKG_CONFIG_PATH="/usr/local/lib/pkgconfig" \
     LD_LIBRARY_PATH="/usr/local/lib"
 
-RUN go version && pkg-config --cflags --libs liboqs-go
+# Instala benchstat para análise estatística de benchmarks Go
+RUN go install golang.org/x/perf/cmd/benchstat@latest
+
+RUN go version && command -v benchstat && pkg-config --cflags --libs liboqs-go
 
 # Copia o código-fonte para a imagem
 COPY . .
