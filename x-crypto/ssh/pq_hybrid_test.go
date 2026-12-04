@@ -232,7 +232,7 @@ func TestPQHybridKexHandshake(t *testing.T) {
 			}
 			defer serverConn.Close()
 
-			clientKex := clientConn.Conn.(AlgorithmsConnMetadata).Algorithms().KeyExchange
+			clientKex := clientConn.(AlgorithmsConnMetadata).Algorithms().KeyExchange
 			serverKex := serverConn.Conn.(AlgorithmsConnMetadata).Algorithms().KeyExchange
 			if clientKex != algo || serverKex != algo {
 				t.Fatalf("negotiated KEX mismatch: client=%q server=%q want=%q", clientKex, serverKex, algo)
