@@ -4,7 +4,7 @@
 
 A diversidade criptográfica adotada inspira-se na discussão de trabalhos futuros em [Schwabe, Stebila & Wiggers (2021/2024, ePrint 2021/779)](https://eprint.iacr.org/2021/779) (KEMTLS-PDK), que observa que usar KEMs com hipóteses criptográficas distintas preserva a confidencialidade caso uma delas seja quebrada. Enquanto aquele trabalho combina um KEM efêmero com um KEM estático do servidor para autenticação, esta implementação aplica a ideia diretamente na troca de chaves **efêmera (KEX)** do SSH-2: combinando **ML-KEM** (reticulados — FIPS 203) com **HQC** (códigos corretores de erros — selecionado pelo NIST em março de 2025 para o futuro FIPS 207, [NIST IR 8545](https://csrc.nist.gov/pubs/ir/8545/final)), o KEX mantém confidencialidade e *forward secrecy* contra atacantes quânticos enquanto ao menos um dos problemas matemáticos resistir.
 
-> **Escopo de segurança:** A proteção puramente pós-quântica aplica-se **exclusivamente à troca de chaves (KEX)**. A autenticação do servidor permanece clássica nesta branch (ex.: `ssh-ed25519`), protegendo contra ataques passivos (*harvest now, decrypt later*), mas não contra personificação por atacante quântico ativo — escopo tratado nas branches de autenticação PQ do repositório.
+> **Escopo de segurança:** A proteção puramente pós-quântica aplica-se **exclusivamente à troca de chaves (KEX)**. A autenticação do servidor permanece clássica nesta branch (ex.: `ssh-ed25519`).
 
 Referências consideradas (dezembro de 2026):
 
