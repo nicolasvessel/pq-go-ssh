@@ -61,7 +61,7 @@ const (
 	// KeyExchangeMLKEM768X25519 is supported from Go 1.24.
 	KeyExchangeMLKEM768X25519 = "mlkem768x25519-sha256"
 
-	// Post-quantum hybrid key exchanges combining ML-KEM and HQC via liboqs.
+	// Post-quantum hybrid key exchanges combining ML-KEM (circl) and HQC (go-hqc) in pure Go.
 	KeyExchangeMLKEM512HQC1  = "mlkem512hqc1-sha256"
 	KeyExchangeMLKEM768HQC3  = "mlkem768hqc3-sha384"
 	KeyExchangeMLKEM1024HQC5 = "mlkem1024hqc5-sha512"

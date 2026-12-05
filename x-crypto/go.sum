@@ -1,5 +1,3 @@
-github.com/open-quantum-safe/liboqs-go v0.16.0 h1:4E6AygMWG+BT+NA7WKmAlnK9C/yUk1uP1Cl8LR6D+sM=
-github.com/open-quantum-safe/liboqs-go v0.16.0/go.mod h1:OoIQ+v4rM6S6cF9zLGxsnsXX9vwv7WLp9s0TV2FbD6M=
 golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=
 golang.org/x/sys v0.48.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.46.0 h1:3+OXuTbaKDgwk8jTi3aSLHRlmWqHEUDUtxnbFigO4YE=

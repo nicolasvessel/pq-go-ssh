@@ -25,7 +25,7 @@ Adotou-se a ordem **`ML-KEM || HQC`** (algoritmo padronizado pelo NIST como prim
 
 | Método KEX (`x-crypto/ssh`) | Categoria NIST | KEMs (`liboqs v0.16.0`) | Hash | Cliente (`pk`) | Servidor (`ct`) | Total na rede |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
-| `mlkem512hqc1-sha256` *(experimental)* | 1 | `ML-KEM-512` + `HQC-1` | SHA-256 | 3.041 B | 5.201 B | 8.242 B |
+| `mlkem512hqc1-sha256` | 1 | `ML-KEM-512` + `HQC-1` | SHA-256 | 3.041 B | 5.201 B | 8.242 B |
 | `mlkem768hqc3-sha384` | 3 | `ML-KEM-768` + `HQC-3` | SHA-384 | 5.698 B | 10.066 B | 15.764 B |
 | `mlkem1024hqc5-sha512` | 5 | `ML-KEM-1024` + `HQC-5` | SHA-512 | 8.805 B | 15.989 B | 24.794 B |
 

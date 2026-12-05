@@ -12,46 +12,73 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/open-quantum-safe/liboqs-go/oqs"
+	"github.com/cloudflare/circl/kem"
+	"github.com/cloudflare/circl/kem/mlkem/mlkem1024"
+	"github.com/cloudflare/circl/kem/mlkem/mlkem512"
+	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
+	hqc "github.com/shurlinet/go-hqc"
 )
 
 func TestPQHybridKEMSizes(t *testing.T) {
-	// Validates runtime sizes in liboqs v0.16.0 against the 2025-08-22 HQC
-	// specification and FIPS 203 (ML-KEM).
+	// Validates runtime sizes in pure-Go adapters (circl ML-KEM and
+	// shurlinet/go-hqc) against FIPS 203 (ML-KEM) and the 2025-08-22 HQC
+	// specification.
 	cases := []struct {
-		name string
-		pk   int
-		ct   int
-		ss   int
+		kem pqKEM
+		pk  int
+		ct  int
+		ss  int
 	}{
-		{name: "ML-KEM-512", pk: 800, ct: 768, ss: 32},
-		{name: "ML-KEM-768", pk: 1184, ct: 1088, ss: 32},
-		{name: "ML-KEM-1024", pk: 1568, ct: 1568, ss: 32},
-		{name: "HQC-1", pk: 2241, ct: 4433, ss: 32},
-		{name: "HQC-3", pk: 4514, ct: 8978, ss: 32},
-		{name: "HQC-5", pk: 7237, ct: 14421, ss: 32},
+		{kem: newCIRCLMLKEM512(), pk: 800, ct: 768, ss: 32},
+		{kem: newCIRCLMLKEM768(), pk: 1184, ct: 1088, ss: 32},
+		{kem: newCIRCLMLKEM1024(), pk: 1568, ct: 1568, ss: 32},
+		{kem: newHQC128(), pk: 2241, ct: 4433, ss: 32},
+		{kem: newHQC192(), pk: 4514, ct: 8978, ss: 32},
+		{kem: newHQC256(), pk: 7237, ct: 14421, ss: 32},
 	}
 
-	detailsByName := make(map[string]oqs.KeyEncapsulationDetails, len(cases))
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var kem oqs.KeyEncapsulation
-			if err := kem.Init(tc.name, nil); err != nil {
-				t.Fatalf("kem.Init(%q) failed: %v", tc.name, err)
+		t.Run(tc.kem.Name(), func(t *testing.T) {
+			if got := tc.kem.PublicKeySize(); got != tc.pk {
+				t.Errorf("%s PublicKeySize() = %d, want %d", tc.kem.Name(), got, tc.pk)
 			}
-			defer kem.Clean()
+			if got := tc.kem.CiphertextSize(); got != tc.ct {
+				t.Errorf("%s CiphertextSize() = %d, want %d", tc.kem.Name(), got, tc.ct)
+			}
+			if got := tc.kem.SharedKeySize(); got != tc.ss {
+				t.Errorf("%s SharedKeySize() = %d, want %d", tc.kem.Name(), got, tc.ss)
+			}
 
-			d := kem.Details()
-			detailsByName[tc.name] = d
+			pubKey, dk, err := tc.kem.GenerateKeyPair()
+			if err != nil {
+				t.Fatalf("%s GenerateKeyPair() failed: %v", tc.kem.Name(), err)
+			}
+			defer dk.Destroy()
 
-			if d.LengthPublicKey != tc.pk {
-				t.Errorf("%s public key length = %d, want %d", tc.name, d.LengthPublicKey, tc.pk)
+			if len(pubKey) != tc.pk {
+				t.Errorf("%s generated public key length = %d, want %d", tc.kem.Name(), len(pubKey), tc.pk)
 			}
-			if d.LengthCiphertext != tc.ct {
-				t.Errorf("%s ciphertext length = %d, want %d", tc.name, d.LengthCiphertext, tc.ct)
+
+			ct, ssEnc, err := tc.kem.Encapsulate(pubKey)
+			if err != nil {
+				t.Fatalf("%s Encapsulate() failed: %v", tc.kem.Name(), err)
 			}
-			if d.LengthSharedSecret != tc.ss {
-				t.Errorf("%s shared secret length = %d, want %d", tc.name, d.LengthSharedSecret, tc.ss)
+			if len(ct) != tc.ct {
+				t.Errorf("%s ciphertext length = %d, want %d", tc.kem.Name(), len(ct), tc.ct)
+			}
+			if len(ssEnc) != tc.ss {
+				t.Errorf("%s encapsulated shared secret length = %d, want %d", tc.kem.Name(), len(ssEnc), tc.ss)
+			}
+
+			ssDec, err := dk.Decapsulate(ct)
+			if err != nil {
+				t.Fatalf("%s Decapsulate() failed: %v", tc.kem.Name(), err)
+			}
+			if len(ssDec) != tc.ss {
+				t.Errorf("%s decapsulated shared secret length = %d, want %d", tc.kem.Name(), len(ssDec), tc.ss)
+			}
+			if !bytes.Equal(ssEnc, ssDec) {
+				t.Errorf("%s round-trip shared secret mismatch", tc.kem.Name())
 			}
 		})
 	}
@@ -65,21 +92,21 @@ func TestPQHybridKEMSizes(t *testing.T) {
 	}{
 		{
 			algo:     KeyExchangeMLKEM512HQC1,
-			kems:     []string{"ML-KEM-512", "HQC-1"},
+			kems:     []string{"ML-KEM-512", "HQC-128"},
 			wantPK:   3041,
 			wantCT:   5201,
 			wantHash: 32,
 		},
 		{
 			algo:     KeyExchangeMLKEM768HQC3,
-			kems:     []string{"ML-KEM-768", "HQC-3"},
+			kems:     []string{"ML-KEM-768", "HQC-192"},
 			wantPK:   5698,
 			wantCT:   10066,
 			wantHash: 48,
 		},
 		{
 			algo:     KeyExchangeMLKEM1024HQC5,
-			kems:     []string{"ML-KEM-1024", "HQC-5"},
+			kems:     []string{"ML-KEM-1024", "HQC-256"},
 			wantPK:   8805,
 			wantCT:   15989,
 			wantHash: 64,
@@ -91,17 +118,18 @@ func TestPQHybridKEMSizes(t *testing.T) {
 		if !ok {
 			t.Fatalf("kexAlgoMap[%q] is not *pqHybridKex", h.algo)
 		}
-		if !slices.Equal(kex.kems, h.kems) {
-			t.Errorf("%s kems = %v, want %v", h.algo, kex.kems, h.kems)
+		kemNames := make([]string, len(kex.kems))
+		var pkSum, ctSum int
+		for i, k := range kex.kems {
+			kemNames[i] = k.Name()
+			pkSum += k.PublicKeySize()
+			ctSum += k.CiphertextSize()
+		}
+		if !slices.Equal(kemNames, h.kems) {
+			t.Errorf("%s kems = %v, want %v", h.algo, kemNames, h.kems)
 		}
 		if kex.hashFunc.Size() != h.wantHash {
 			t.Errorf("%s hash size = %d, want %d", h.algo, kex.hashFunc.Size(), h.wantHash)
-		}
-		var pkSum, ctSum int
-		for _, name := range kex.kems {
-			d := detailsByName[name]
-			pkSum += d.LengthPublicKey
-			ctSum += d.LengthCiphertext
 		}
 		if pkSum != h.wantPK {
 			t.Errorf("%s combined public key length = %d, want %d", h.algo, pkSum, h.wantPK)
@@ -258,27 +286,19 @@ func TestPQHybridMLKEMInvalidEncapsulationKey(t *testing.T) {
 				t.Fatalf("kexAlgoMap[%q] is not a 2-KEM *pqHybridKex", algo)
 			}
 
-			mlkemAlg := kex.kems[0]
-			hqcAlg := kex.kems[1]
+			mlkemKEM := kex.kems[0]
+			hqcKEM := kex.kems[1]
 
-			var mlkemKEM oqs.KeyEncapsulation
-			if err := mlkemKEM.Init(mlkemAlg, nil); err != nil {
-				t.Fatalf("mlkemKEM.Init(%q) failed: %v", mlkemAlg, err)
-			}
-			defer mlkemKEM.Clean()
-			mlkemPKLen := mlkemKEM.Details().LengthPublicKey
+			mlkemPKLen := mlkemKEM.PublicKeySize()
 
-			var hqcKEM oqs.KeyEncapsulation
-			if err := hqcKEM.Init(hqcAlg, nil); err != nil {
-				t.Fatalf("hqcKEM.Init(%q) failed: %v", hqcAlg, err)
-			}
-			defer hqcKEM.Clean()
-			hqcPubKey, err := hqcKEM.GenerateKeyPair()
+			hqcPubKey, hqcDK, err := hqcKEM.GenerateKeyPair()
 			if err != nil {
-				t.Fatalf("hqcKEM.GenerateKeyPair(%q) failed: %v", hqcAlg, err)
+				t.Fatalf("hqcKEM.GenerateKeyPair(%q) failed: %v", hqcKEM.Name(), err)
 			}
-			if len(hqcPubKey) != hqcKEM.Details().LengthPublicKey {
-				t.Fatalf("%s public key length = %d, want %d", hqcAlg, len(hqcPubKey), hqcKEM.Details().LengthPublicKey)
+			defer hqcDK.Destroy()
+
+			if len(hqcPubKey) != hqcKEM.PublicKeySize() {
+				t.Fatalf("%s public key length = %d, want %d", hqcKEM.Name(), len(hqcPubKey), hqcKEM.PublicKeySize())
 			}
 
 			// Fill the ML-KEM public key portion with 0xFF so all 12-bit decoded
@@ -305,90 +325,131 @@ func TestPQHybridMLKEMInvalidEncapsulationKey(t *testing.T) {
 
 			err = <-errCh
 			if err == nil {
-				t.Fatalf("expected Server() to reject malformed %s encapsulation key, got nil", mlkemAlg)
+				t.Fatalf("expected Server() to reject malformed %s encapsulation key, got nil", mlkemKEM.Name())
 			}
-			if strings.Contains(err.Error(), "wrong length") || !strings.Contains(err.Error(), mlkemAlg) {
-				t.Fatalf("expected encapsulation validation error for %s, got: %v", mlkemAlg, err)
+			if strings.Contains(err.Error(), "wrong length") || !strings.Contains(err.Error(), mlkemKEM.Name()) {
+				t.Fatalf("expected encapsulation validation error for %s, got: %v", mlkemKEM.Name(), err)
 			}
 		})
 	}
 }
 
-func BenchmarkLiboqsPrimitives(b *testing.B) {
-	liboqsAlgs := []string{
-		"ML-KEM-512",
-		"ML-KEM-768",
-		"ML-KEM-1024",
-		"HQC-1",
-		"HQC-3",
-		"HQC-5",
+func benchmarkHQCScheme[
+	DK interface {
+		Decapsulate([]byte) ([]byte, error)
+		Destroy()
+		EncapsulationKey() EK
+	},
+	EK interface {
+		Encapsulate() ([]byte, []byte)
+	},
+](b *testing.B, name string, gen func() (DK, error)) {
+	b.Run("go-hqc/"+name, func(b *testing.B) {
+		b.Run("KeyGen", func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				dk, err := gen()
+				if err != nil {
+					b.Fatalf("Generate(%s) failed: %v", name, err)
+				}
+				dk.Destroy()
+			}
+		})
+
+		b.Run("Encap", func(b *testing.B) {
+			dk, err := gen()
+			if err != nil {
+				b.Fatalf("Generate(%s) failed: %v", name, err)
+			}
+			defer dk.Destroy()
+			ek := dk.EncapsulationKey()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, ct := ek.Encapsulate()
+				if len(ss) == 0 || len(ct) == 0 {
+					b.Fatalf("%s Encapsulate() returned empty output", name)
+				}
+			}
+		})
+
+		b.Run("Decap", func(b *testing.B) {
+			dk, err := gen()
+			if err != nil {
+				b.Fatalf("Generate(%s) failed: %v", name, err)
+			}
+			defer dk.Destroy()
+			_, ct := dk.EncapsulationKey().Encapsulate()
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ss, err := dk.Decapsulate(ct)
+				if err != nil {
+					b.Fatalf("%s Decapsulate() failed: %v", name, err)
+				}
+				_ = ss
+			}
+		})
+	})
+}
+
+func BenchmarkPQPrimitives(b *testing.B) {
+	circlSchemes := []kem.Scheme{
+		mlkem512.Scheme(),
+		mlkem768.Scheme(),
+		mlkem1024.Scheme(),
 	}
 
-	for _, alg := range liboqsAlgs {
-		b.Run("liboqs/"+alg, func(b *testing.B) {
+	for _, scheme := range circlSchemes {
+		b.Run("circl/"+scheme.Name(), func(b *testing.B) {
 			b.Run("KeyGen", func(b *testing.B) {
-				var kem oqs.KeyEncapsulation
-				if err := kem.Init(alg, nil); err != nil {
-					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
-				}
-				defer kem.Clean()
-
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					pubKey, err := kem.GenerateKeyPair()
+					pk, sk, err := scheme.GenerateKeyPair()
 					if err != nil {
-						b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+						b.Fatalf("GenerateKeyPair(%q) failed: %v", scheme.Name(), err)
 					}
-					_ = pubKey
+					_, _ = pk, sk
 				}
 			})
 
 			b.Run("Encap", func(b *testing.B) {
-				var kem oqs.KeyEncapsulation
-				if err := kem.Init(alg, nil); err != nil {
-					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
-				}
-				defer kem.Clean()
-
-				pubKey, err := kem.GenerateKeyPair()
+				pk, _, err := scheme.GenerateKeyPair()
 				if err != nil {
-					b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+					b.Fatalf("GenerateKeyPair(%q) failed: %v", scheme.Name(), err)
 				}
 
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					ct, ss, err := kem.EncapSecret(pubKey)
+					ct, ss, err := scheme.Encapsulate(pk)
 					if err != nil {
-						b.Fatalf("EncapSecret(%q) failed: %v", alg, err)
+						b.Fatalf("Encapsulate(%q) failed: %v", scheme.Name(), err)
 					}
 					_, _ = ct, ss
 				}
 			})
 
 			b.Run("Decap", func(b *testing.B) {
-				var kem oqs.KeyEncapsulation
-				if err := kem.Init(alg, nil); err != nil {
-					b.Fatalf("kem.Init(%q) failed: %v", alg, err)
-				}
-				defer kem.Clean()
-
-				pubKey, err := kem.GenerateKeyPair()
+				pk, sk, err := scheme.GenerateKeyPair()
 				if err != nil {
-					b.Fatalf("GenerateKeyPair(%q) failed: %v", alg, err)
+					b.Fatalf("GenerateKeyPair(%q) failed: %v", scheme.Name(), err)
 				}
-				ct, _, err := kem.EncapSecret(pubKey)
+				ct, _, err := scheme.Encapsulate(pk)
 				if err != nil {
-					b.Fatalf("EncapSecret(%q) failed: %v", alg, err)
+					b.Fatalf("Encapsulate(%q) failed: %v", scheme.Name(), err)
 				}
 
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					ss, err := kem.DecapSecret(ct)
+					ss, err := scheme.Decapsulate(sk, ct)
 					if err != nil {
-						b.Fatalf("DecapSecret(%q) failed: %v", alg, err)
+						b.Fatalf("Decapsulate(%q) failed: %v", scheme.Name(), err)
 					}
 					_ = ss
 				}
@@ -493,4 +554,8 @@ func BenchmarkLiboqsPrimitives(b *testing.B) {
 			}
 		})
 	})
+
+	benchmarkHQCScheme(b, "HQC-128", hqc.GenerateKey128)
+	benchmarkHQCScheme(b, "HQC-192", hqc.GenerateKey192)
+	benchmarkHQCScheme(b, "HQC-256", hqc.GenerateKey256)
 }

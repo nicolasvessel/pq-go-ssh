@@ -458,15 +458,15 @@ func init() {
 	kexAlgoMap[KeyExchangeDHGEXSHA256] = &dhGEXSHA{hashFunc: crypto.SHA256}
 
 	kexAlgoMap[KeyExchangeMLKEM512HQC1] = &pqHybridKex{
-		kems:     []string{"ML-KEM-512", "HQC-1"},
+		kems:     []pqKEM{newCIRCLMLKEM512(), newHQC128()},
 		hashFunc: crypto.SHA256,
 	}
 	kexAlgoMap[KeyExchangeMLKEM768HQC3] = &pqHybridKex{
-		kems:     []string{"ML-KEM-768", "HQC-3"},
+		kems:     []pqKEM{newCIRCLMLKEM768(), newHQC192()},
 		hashFunc: crypto.SHA384,
 	}
 	kexAlgoMap[KeyExchangeMLKEM1024HQC5] = &pqHybridKex{
-		kems:     []string{"ML-KEM-1024", "HQC-5"},
+		kems:     []pqKEM{newCIRCLMLKEM1024(), newHQC256()},
 		hashFunc: crypto.SHA512,
 	}
 }
